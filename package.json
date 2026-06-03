@@ -1,0 +1,15 @@
+{
+  "name": "macromate",
+  "version": "1.0.0",
+  "description": "MacroMate — TinyTask for macOS. Record and replay mouse & keyboard macros.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build-helper": "bash swift-helper/build.sh"
+  },
+  "author": "MacroMate",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^35.0.0"
+  }
+}
