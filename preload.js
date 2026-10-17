@@ -13,19 +13,28 @@ contextBridge.exposeInMainWorld('macroAPI', {
   // Files
   saveMacro: () => ipcRenderer.invoke('save-macro'),
   loadMacro: () => ipcRenderer.invoke('load-macro'),
+  quickSaveMacro: (name) => ipcRenderer.invoke('quick-save-macro', name),
+  getRecentMacros: () => ipcRenderer.invoke('get-recent-macros'),
+  loadMacroByPath: (path) => ipcRenderer.invoke('load-macro-by-path', path),
+  clearEvents: () => ipcRenderer.invoke('clear-events'),
 
   // Settings
   getSettings: () => ipcRenderer.invoke('get-settings'),
   setSettings: (settings) => ipcRenderer.send('set-settings', settings),
+  setHotkeyScheme: (scheme) => ipcRenderer.send('set-hotkey-scheme', scheme),
 
-  // Status
+  // Status & System
   checkPermissions: () => ipcRenderer.invoke('check-permissions'),
+  openAccessibilitySettings: () => ipcRenderer.send('open-accessibility-settings'),
   checkHelper: () => ipcRenderer.invoke('check-helper'),
   getEventCount: () => ipcRenderer.invoke('get-event-count'),
 
   // Window controls
   minimize: () => ipcRenderer.send('window-minimize'),
   close: () => ipcRenderer.send('window-close'),
+  toggleAlwaysOnTop: () => ipcRenderer.invoke('toggle-always-on-top'),
+  getAlwaysOnTop: () => ipcRenderer.invoke('get-always-on-top'),
+  setWindowSize: (width, height) => ipcRenderer.send('set-window-size', { width, height }),
 
   // Event listeners
   onRecordingStarted: (cb) => {
@@ -59,5 +68,9 @@ contextBridge.exposeInMainWorld('macroAPI', {
   onError: (cb) => {
     ipcRenderer.on('error', (_, msg) => cb(msg));
     return () => ipcRenderer.removeListener('error', cb);
+  },
+  onTriggerRecord: (cb) => {
+    ipcRenderer.on('trigger-record', cb);
+    return () => ipcRenderer.removeListener('trigger-record', cb);
   },
 });

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, globalShortcut, dialog, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, globalShortcut, dialog, screen, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
@@ -13,6 +13,9 @@ let isPlaying = false;
 let settings = {
   playbackSpeed: 1.0,
   loopCount: 1,
+  countdownEnabled: true,
+  soundEnabled: true,
+  hotkeyScheme: 'all', // 'all' (both), 'chords' (⌘⇧R), 'function' (F8/F12)
 };
 
 const HELPER_PATH = path.join(__dirname, 'swift-helper', 'MacroHelper');
@@ -28,10 +31,10 @@ if (!fs.existsSync(MACROS_DIR)) {
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 580,
-    height: 200,
+    height: 230,
     minWidth: 480,
-    minHeight: 150,
-    maxHeight: 400,
+    minHeight: 160,
+    maxHeight: 650,
     frame: false,
     transparent: true,
     alwaysOnTop: true,
@@ -362,12 +365,113 @@ ipcMain.handle('load-macro', async () => {
   }
 });
 
+ipcMain.handle('quick-save-macro', async (event, customName) => {
+  if (recordedEvents.length === 0) {
+    return { error: 'No events to save' };
+  }
+  const dateStr = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const name = customName && customName.trim() ? customName.trim() : `Macro_${dateStr}`;
+  const fileName = `${name}.macro`;
+  const filePath = path.join(MACROS_DIR, fileName);
+
+  const macroData = {
+    version: 1,
+    name: name,
+    createdAt: new Date().toISOString(),
+    eventCount: recordedEvents.length,
+    events: recordedEvents,
+  };
+
+  fs.writeFileSync(filePath, JSON.stringify(macroData, null, 2));
+  return { success: true, path: filePath, name: macroData.name };
+});
+
+ipcMain.handle('get-recent-macros', () => {
+  try {
+    const files = fs.readdirSync(MACROS_DIR)
+      .filter((f) => f.endsWith('.macro') || f.endsWith('.json'))
+      .map((file) => {
+        const filePath = path.join(MACROS_DIR, file);
+        const stats = fs.statSync(filePath);
+        return {
+          name: path.basename(file, path.extname(file)),
+          fileName: file,
+          filePath: filePath,
+          mtime: stats.mtimeMs,
+          size: stats.size,
+        };
+      })
+      .sort((a, b) => b.mtime - a.mtime)
+      .slice(0, 12);
+    return files;
+  } catch (e) {
+    return [];
+  }
+});
+
+ipcMain.handle('load-macro-by-path', async (event, filePath) => {
+  try {
+    const content = fs.readFileSync(filePath, 'utf8');
+    const macroData = JSON.parse(content);
+    if (macroData.events && Array.isArray(macroData.events)) {
+      recordedEvents = macroData.events;
+      return {
+        success: true,
+        name: macroData.name || path.basename(filePath, path.extname(filePath)),
+        eventCount: recordedEvents.length,
+      };
+    } else {
+      return { error: 'Invalid macro file format' };
+    }
+  } catch (e) {
+    return { error: `Failed to load macro: ${e.message}` };
+  }
+});
+
+ipcMain.handle('clear-events', () => {
+  if (isRecording || isPlaying) {
+    return { error: 'Cannot clear while busy' };
+  }
+  recordedEvents = [];
+  return { success: true };
+});
+
+ipcMain.on('open-accessibility-settings', () => {
+  shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility');
+});
+
+ipcMain.handle('toggle-always-on-top', () => {
+  if (mainWindow) {
+    const isTop = mainWindow.isAlwaysOnTop();
+    mainWindow.setAlwaysOnTop(!isTop);
+    return !isTop;
+  }
+  return false;
+});
+
+ipcMain.handle('get-always-on-top', () => {
+  return mainWindow ? mainWindow.isAlwaysOnTop() : true;
+});
+
+ipcMain.on('set-window-size', (event, { width, height }) => {
+  if (mainWindow) {
+    mainWindow.setSize(width, height, true);
+  }
+});
+
+ipcMain.on('set-hotkey-scheme', (event, scheme) => {
+  registerShortcuts(scheme);
+});
+
 ipcMain.handle('get-settings', () => {
   return settings;
 });
 
 ipcMain.on('set-settings', (event, newSettings) => {
   settings = { ...settings, ...newSettings };
+  if (newSettings.hotkeyScheme) {
+    registerShortcuts(newSettings.hotkeyScheme);
+  }
 });
 
 ipcMain.handle('get-event-count', () => {
@@ -382,32 +486,99 @@ ipcMain.on('window-close', () => {
   app.quit();
 });
 
-// ─── App Lifecycle ────────────────────────────────────────────────────────────
+// ─── Global Shortcuts Management ─────────────────────────────────────────────
 
-app.whenReady().then(() => {
-  createWindow();
+function registerShortcuts(scheme = settings.hotkeyScheme) {
+  globalShortcut.unregisterAll();
+  settings.hotkeyScheme = scheme;
 
-  // Register global shortcuts
-  globalShortcut.register('CommandOrControl+Shift+R', () => {
-    if (isRecording) {
-      stopRecording();
-    } else if (!isPlaying) {
-      startRecording();
-    }
-  });
-
-  globalShortcut.register('CommandOrControl+Shift+P', () => {
-    if (isPlaying) {
-      stopPlayback();
-    } else if (!isRecording && recordedEvents.length > 0) {
-      startPlayback();
-    }
-  });
-
+  // Emergency Stop is ALWAYS active (Escape + F7)
   globalShortcut.register('Escape', () => {
     if (isRecording) stopRecording();
     if (isPlaying) stopPlayback();
   });
+
+  try {
+    globalShortcut.register('F7', () => {
+      if (isRecording) stopRecording();
+      if (isPlaying) stopPlayback();
+    });
+  } catch (e) {
+    console.warn('Could not register F7:', e);
+  }
+
+  // Mac chords (⌘⇧R / ⌘⇧P)
+  if (scheme === 'all' || scheme === 'chords') {
+    globalShortcut.register('CommandOrControl+Shift+R', () => {
+      if (isRecording) {
+        stopRecording();
+      } else if (!isPlaying) {
+        if (mainWindow) {
+          mainWindow.webContents.send('trigger-record');
+        } else {
+          startRecording();
+        }
+      }
+    });
+
+    globalShortcut.register('CommandOrControl+Shift+P', () => {
+      if (isPlaying) {
+        stopPlayback();
+      } else if (!isRecording && recordedEvents.length > 0) {
+        startPlayback();
+      }
+    });
+  }
+
+  // Function keys (F8 Record, F12 / F6 Play)
+  if (scheme === 'all' || scheme === 'function') {
+    try {
+      globalShortcut.register('F8', () => {
+        if (isRecording) {
+          stopRecording();
+        } else if (!isPlaying) {
+          if (mainWindow) {
+            mainWindow.webContents.send('trigger-record');
+          } else {
+            startRecording();
+          }
+        }
+      });
+    } catch (e) {
+      console.warn('Could not register F8:', e);
+    }
+
+    try {
+      globalShortcut.register('F12', () => {
+        if (isPlaying) {
+          stopPlayback();
+        } else if (!isRecording && recordedEvents.length > 0) {
+          startPlayback();
+        }
+      });
+    } catch (e) {
+      console.warn('Could not register F12:', e);
+    }
+
+    try {
+      globalShortcut.register('F6', () => {
+        if (isPlaying) {
+          stopPlayback();
+        } else if (!isRecording && recordedEvents.length > 0) {
+          startPlayback();
+        }
+      });
+    } catch (e) {
+      console.warn('Could not register F6:', e);
+    }
+  }
+}
+
+// ─── App Lifecycle ────────────────────────────────────────────────────────────
+
+app.whenReady().then(() => {
+  createWindow();
+  registerShortcuts();
 });
 
 app.on('will-quit', () => {

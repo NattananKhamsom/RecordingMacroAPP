@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>MacroMate</title>
-  <meta name="description" content="MacroMate — TinyTask for macOS. Record and replay mouse & keyboard macros.">
+  <meta name="description" content="MacroMate — TinyTask for macOS. Super easy mouse & keyboard macro recorder.">
   <link rel="stylesheet" href="index.css">
 </head>
 <body>
@@ -14,8 +14,15 @@
       <div id="titlebar-left">
         <span class="app-icon">⌨️</span>
         <span class="app-title">MacroMate</span>
+        <span id="macro-badge" class="macro-badge" style="display:none;"></span>
       </div>
       <div id="titlebar-right">
+        <button id="btn-pin" class="titlebar-btn active" data-tooltip="Always on top: ON" aria-label="Toggle always on top">
+          <span class="pin-icon">📌</span>
+        </button>
+        <button id="btn-help" class="titlebar-btn" data-tooltip="How to Use (Guide)" aria-label="Help & Guide">
+          <span class="help-icon">💡</span>
+        </button>
         <button id="btn-minimize" class="titlebar-btn" data-tooltip="Minimize" aria-label="Minimize window">
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
             <rect x="2" y="5.5" width="8" height="1" rx="0.5" fill="currentColor"/>
@@ -29,43 +36,70 @@
       </div>
     </div>
 
-    <!-- Permission Banner (shown when needed) -->
+    <!-- Permission Banner (shown when needed with 1-click actions) -->
     <div id="permission-banner">
-      <span class="permission-icon">🔑</span>
-      <span class="permission-text">
-        <strong>Accessibility access required.</strong>
-        Go to System Settings → Privacy & Security → Accessibility and add this app.
-      </span>
+      <div class="permission-content">
+        <span class="permission-icon">🔑</span>
+        <div class="permission-text-block">
+          <strong>Accessibility Access Required</strong>
+          <span class="permission-desc">Enable in System Settings to let MacroMate record and replay clicks.</span>
+        </div>
+      </div>
+      <div class="permission-actions">
+        <button id="btn-open-settings" class="btn-banner primary">
+          <span>⚙️ Open Settings</span>
+        </button>
+        <button id="btn-check-permission" class="btn-banner secondary">
+          <span>🔄 Check Again</span>
+        </button>
+      </div>
     </div>
 
     <!-- Main Controls -->
     <div id="controls">
-      <button id="btn-record" class="btn btn-record" data-tooltip="⌘⇧R">
+      <button id="btn-record" class="btn btn-record" data-tooltip="Start / Stop Recording">
         <span class="btn-icon">⏺</span>
-        <span class="btn-label">Record</span>
+        <div class="btn-text">
+          <span class="btn-label">Record</span>
+          <span class="btn-shortcut" id="shortcut-rec">⌘⇧R</span>
+        </div>
       </button>
 
-      <button id="btn-play" class="btn btn-play" disabled data-tooltip="⌘⇧P">
+      <button id="btn-play" class="btn btn-play" disabled data-tooltip="Play recorded macro">
         <span class="btn-icon">▶</span>
-        <span class="btn-label">Play</span>
+        <div class="btn-text">
+          <span class="btn-label">Play</span>
+          <span class="btn-shortcut" id="shortcut-play">⌘⇧P</span>
+        </div>
       </button>
 
-      <button id="btn-stop" class="btn btn-stop" disabled data-tooltip="Esc">
+      <button id="btn-stop" class="btn btn-stop" disabled data-tooltip="Stop immediately">
         <span class="btn-icon">⏹</span>
-        <span class="btn-label">Stop</span>
+        <div class="btn-text">
+          <span class="btn-label">Stop</span>
+          <span class="btn-shortcut" id="shortcut-stop">Esc</span>
+        </div>
       </button>
 
       <div class="separator"></div>
+
+      <button id="btn-clear" class="btn btn-file" disabled data-tooltip="Clear (Start Fresh)">
+        <span class="btn-icon">🗑</span>
+      </button>
 
       <button id="btn-save" class="btn btn-file" disabled data-tooltip="Save macro">
         <span class="btn-icon">💾</span>
       </button>
 
-      <button id="btn-load" class="btn btn-file" data-tooltip="Open macro">
+      <button id="btn-load" class="btn btn-file" data-tooltip="Open macro file">
         <span class="btn-icon">📂</span>
       </button>
 
-      <button id="btn-settings" class="btn btn-settings" data-tooltip="Settings">
+      <button id="btn-recent" class="btn btn-file" data-tooltip="Recent macros">
+        <span class="btn-icon">📋</span>
+      </button>
+
+      <button id="btn-settings" class="btn btn-settings" data-tooltip="Settings & Speed">
         <span class="btn-icon">⚙️</span>
       </button>
     </div>
@@ -75,7 +109,18 @@
       <div id="progress-fill"></div>
     </div>
 
-    <!-- Settings Panel (expandable) -->
+    <!-- Recent Macros Shelf (Expandable) -->
+    <div id="recent-shelf">
+      <div class="recent-header">
+        <span class="recent-title">Saved Macros</span>
+        <button id="btn-close-recent" class="recent-close-btn" aria-label="Close recent list">✕</button>
+      </div>
+      <div id="recent-list" class="recent-list">
+        <div class="recent-empty">No saved macros yet. Record and click 💾 to save!</div>
+      </div>
+    </div>
+
+    <!-- Settings Panel (Expandable) -->
     <div id="settings-panel">
       <div class="settings-grid">
         <div class="setting-group">
@@ -85,16 +130,44 @@
             <button class="setting-option active" data-speed="1">1×</button>
             <button class="setting-option" data-speed="2">2×</button>
             <button class="setting-option" data-speed="5">5×</button>
+            <button class="setting-option" data-speed="10">10× Turbo</button>
           </div>
         </div>
+
         <div class="setting-group">
-          <span class="setting-label">Loop</span>
+          <span class="setting-label">Repeat</span>
           <div class="setting-control" id="loop-control">
-            <button class="setting-option active" data-loop="1">1</button>
-            <button class="setting-option" data-loop="3">3</button>
-            <button class="setting-option" data-loop="5">5</button>
-            <button class="setting-option" data-loop="10">10</button>
+            <button class="setting-option active" data-loop="1">1×</button>
+            <button class="setting-option" data-loop="3">3×</button>
+            <button class="setting-option" data-loop="5">5×</button>
+            <button class="setting-option" data-loop="10">10×</button>
             <button class="setting-option" data-loop="0">∞</button>
+            <div class="custom-loop-wrap">
+              <input type="number" id="custom-loop-input" min="1" max="9999" placeholder="Custom" aria-label="Custom loop count">
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-row-toggles">
+          <label class="toggle-wrap" data-tooltip="Wait 3 seconds before recording starts">
+            <input type="checkbox" id="toggle-countdown" checked>
+            <span class="toggle-slider"></span>
+            <span class="toggle-text">⏳ 3s Countdown</span>
+          </label>
+
+          <label class="toggle-wrap" data-tooltip="Play audio tones on recording and playback">
+            <input type="checkbox" id="toggle-sound" checked>
+            <span class="toggle-slider"></span>
+            <span class="toggle-text">🔊 Sound</span>
+          </label>
+
+          <div class="hotkey-select-wrap">
+            <span class="toggle-text">Hotkeys:</span>
+            <select id="hotkey-select" class="hotkey-select">
+              <option value="all">Both (⌘⇧R & F8)</option>
+              <option value="chords">Mac (⌘⇧R / ⌘⇧P)</option>
+              <option value="function">Function (F8 / F12)</option>
+            </select>
           </div>
         </div>
       </div>
@@ -104,7 +177,7 @@
     <div id="status-bar">
       <div class="status-left">
         <div id="status-dot" class="status-dot ready"></div>
-        <span id="status-text" class="status-text">Ready</span>
+        <span id="status-text" class="status-text">Ready — Press Record (⌘⇧R / F8) to start</span>
       </div>
       <div class="status-right">
         <div class="status-item">
@@ -121,7 +194,86 @@
       </div>
     </div>
 
-    <!-- Error Toast -->
+    <!-- Countdown Overlay (3... 2... 1...) -->
+    <div id="countdown-overlay">
+      <div class="countdown-card">
+        <span class="countdown-badge">Switch to your window</span>
+        <div id="countdown-number" class="countdown-number">3</div>
+        <span class="countdown-hint">Recording starts automatically...</span>
+        <div class="countdown-actions">
+          <button id="btn-skip-countdown" class="btn-countdown-action primary">Record Now ➔</button>
+          <button id="btn-cancel-countdown" class="btn-countdown-action secondary">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- In-App Quick Start / How-to-Use Modal -->
+    <div id="help-modal">
+      <div class="modal-backdrop" id="help-backdrop"></div>
+      <div class="modal-dialog">
+        <div class="modal-header">
+          <div class="modal-title-wrap">
+            <span class="modal-icon">💡</span>
+            <h3>How to Use MacroMate</h3>
+          </div>
+          <button id="btn-close-help" class="modal-close" aria-label="Close help">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="help-steps">
+            <div class="help-step-card">
+              <div class="step-num">1</div>
+              <div class="step-content">
+                <strong>Record Actions</strong>
+                <p>Click <strong>Record</strong> or press <kbd>⌘⇧R</kbd> (or <kbd>F8</kbd>). Move mouse, click, and type what you want to automate.</p>
+              </div>
+            </div>
+            <div class="help-step-card">
+              <div class="step-num">2</div>
+              <div class="step-content">
+                <strong>Stop Recording</strong>
+                <p>Click <strong>Stop</strong> or press <kbd>Esc</kbd> (or <kbd>F7</kbd>) when finished.</p>
+              </div>
+            </div>
+            <div class="help-step-card">
+              <div class="step-num">3</div>
+              <div class="step-content">
+                <strong>Play & Repeat</strong>
+                <p>Click <strong>Play</strong> or press <kbd>⌘⇧P</kbd> (or <kbd>F12</kbd>). MacroMate replicates your actions automatically!</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="help-shortcuts-table">
+            <span class="shortcuts-title">⚡ Global Hotkeys (Works anywhere on your Mac)</span>
+            <div class="shortcut-row">
+              <span>Record / Stop</span>
+              <div><kbd>⌘ + Shift + R</kbd> <span class="or">or</span> <kbd>F8</kbd></div>
+            </div>
+            <div class="shortcut-row">
+              <span>Play / Stop Playback</span>
+              <div><kbd>⌘ + Shift + P</kbd> <span class="or">or</span> <kbd>F12</kbd> <span class="or">or</span> <kbd>F6</kbd></div>
+            </div>
+            <div class="shortcut-row">
+              <span>Emergency Stop</span>
+              <div><kbd>Escape</kbd> <span class="or">or</span> <kbd>F7</kbd></div>
+            </div>
+          </div>
+
+          <div class="help-tips">
+            <div class="tip-item">📌 <strong>Always on Top:</strong> Keeps MacroMate floating over games and other full-screen windows.</div>
+            <div class="tip-item">⚡ <strong>Speed:</strong> Choose 0.5×, 1×, 2×, 5×, or 10× Turbo speed in Settings (⚙️).</div>
+            <div class="tip-item">🔁 <strong>Loops:</strong> Run 1×, multiple times, or continuous (∞) for AFK repetition.</div>
+            <div class="tip-item">⏳ <strong>3s Countdown:</strong> Gives you 3 seconds to switch windows before recording begins.</div>
+            <div class="tip-item">🗑 <strong>Clear:</strong> Click the trash icon to discard recording and start fresh.</div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button id="btn-dismiss-help" class="btn-primary-action">Got it! Let's Go 🚀</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Notification -->
     <div id="error-toast"></div>
   </div>
 
