@@ -5,11 +5,13 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "build-helper": "bash swift-helper/build.sh"
+    "build-helper": "bash swift-helper/build.sh",
+    "package": "electron-packager . MacroMate --platform=darwin --arch=arm64 --icon=MacroMate.icns --extra-resource=swift-helper --overwrite --out=dist --prune=true --ignore='^/dist($|/)' --ignore='^/\\.git($|/)'"
   },
   "author": "MacroMate",
   "license": "MIT",
   "devDependencies": {
-    "electron": "^35.0.0"
+    "electron": "^35.0.0",
+    "electron-packager": "^17.1.2"
   }
 }

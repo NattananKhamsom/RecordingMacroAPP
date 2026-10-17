@@ -2,3 +2,8 @@ node_modules/
 .DS_Store
 swift-helper/MacroHelper
 macros/
+dist/
+MacroMate.app
+*.png
+generate_icon.swift
+

@@ -18,13 +18,36 @@ let settings = {
   hotkeyScheme: 'all', // 'all' (both), 'chords' (⌘⇧R), 'function' (F8/F12)
 };
 
-const HELPER_PATH = path.join(__dirname, 'swift-helper', 'MacroHelper');
-const MACROS_DIR = path.join(__dirname, 'macros');
-
-// Ensure macros directory exists
-if (!fs.existsSync(MACROS_DIR)) {
-  fs.mkdirSync(MACROS_DIR, { recursive: true });
+function getHelperPath() {
+  const candidatePaths = [
+    path.join(__dirname, 'swift-helper', 'MacroHelper'),
+    path.join(process.resourcesPath || '', 'swift-helper', 'MacroHelper'),
+    path.join(process.resourcesPath || '', 'app', 'swift-helper', 'MacroHelper'),
+    path.join(__dirname, '..', 'swift-helper', 'MacroHelper'),
+  ];
+  for (const p of candidatePaths) {
+    if (fs.existsSync(p)) return p;
+  }
+  return path.join(__dirname, 'swift-helper', 'MacroHelper');
 }
+
+function getMacrosDir() {
+  if (app.isPackaged) {
+    const userMacros = path.join(app.getPath('documents'), 'MacroMate', 'macros');
+    if (!fs.existsSync(userMacros)) {
+      fs.mkdirSync(userMacros, { recursive: true });
+    }
+    return userMacros;
+  }
+  const localMacros = path.join(__dirname, 'macros');
+  if (!fs.existsSync(localMacros)) {
+    fs.mkdirSync(localMacros, { recursive: true });
+  }
+  return localMacros;
+}
+
+const HELPER_PATH = getHelperPath();
+const MACROS_DIR = getMacrosDir();
 
 // ─── Window Creation ──────────────────────────────────────────────────────────
 
